@@ -142,7 +142,8 @@ class StreamingRidge:
 class SparseHashedTextStudent:
     """Modèle linéaire creux pur NumPy (1-2 grammes de mots + 4-grammes de caractères) hachés et entraînés par Adam."""
 
-    def __init__(self, dim: int = 32768, n_targets: int = 4, l2: float = 1e-5, lr: float = 0.02) -> None:
+    def __init__(self, dim: int = 2 ** 20, n_targets: int = 4, l2: float = 1e-5, lr: float = 0.02) -> None:
+        assert dim & (dim - 1) == 0, "dim doit être une puissance de 2 (masque = dim - 1)"
         self.dim = dim
         self.n_targets = n_targets
         self.l2 = l2
