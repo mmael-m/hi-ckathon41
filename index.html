@@ -1,0 +1,649 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parliamentary Emotion Tracker</title>
+<meta name="description" content="Predicting valence and arousal in parliamentary speeches since 1988.">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{
+  --bg:#0f1220;--card:#181c30;--card-alt:#20253f;--ink:#e8eaf6;--mute:#9aa0c0;
+  --accent:#7c9cff;--accent2:#ff7ca8;--accent3:#38d9a9;--line:#2a2f4d;--radius:14px
+}
+@media (prefers-color-scheme: light){
+  :root{
+    --bg:#f6f7fb;--card:#ffffff;--card-alt:#edf0f8;--ink:#1b1f3a;--mute:#5a6085;
+    --accent:#3d5afe;--accent2:#e0356f;--accent3:#00b894;--line:#dfe3f2
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);line-height:1.6}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+
+/* Navigation */
+header.nav{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.nav-in{max-width:1160px;margin:auto;padding:14px 20px;display:flex;gap:20px;align-items:center;flex-wrap:wrap}
+.nav-in strong{margin-right:auto;font-size:1.05rem;display:flex;align-items:center;gap:8px}
+.nav-in strong span{color:var(--accent)}
+.nav a{color:var(--mute);font-size:.95rem;font-weight:500;transition:color .15s}
+.nav a:hover{color:var(--ink);text-decoration:none}
+
+main{max-width:1160px;margin:auto;padding:0 20px 80px}
+section{padding:54px 0 10px}
+h1{font-size:clamp(2.1rem,5vw,3.3rem);line-height:1.15;margin:.2em 0}
+h2{font-size:1.85rem;margin:0 0 .4em;display:flex;align-items:center;gap:10px}
+h3{font-size:1.3rem;margin:1.2em 0 .5em}
+h4{font-size:1.05rem;margin:0 0 .4em}
+
+/* Hero & KPIs */
+.hero{padding:68px 0 24px}
+.tag{display:inline-block;font-size:.82rem;font-weight:600;letter-spacing:.4px;color:var(--accent);border:1px solid var(--accent);border-radius:99px;padding:3px 14px;text-transform:uppercase}
+.lead{font-size:1.18rem;color:var(--mute);max-width:820px;margin-top:14px}
+.question{margin-top:28px;padding:24px 28px;border-left:4px solid var(--accent2);background:var(--card);border-radius:12px;font-size:1.2rem;font-style:italic}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:24px;margin-top:18px}
+.grid{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+.kpi{padding:20px 22px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);transition:transform .2s,border-color .2s}
+.kpi:hover{transform:translateY(-2px);border-color:var(--accent)}
+.kpi b{display:block;font-size:2.2rem;line-height:1.15;color:var(--accent);font-weight:800}
+.kpi span{color:var(--mute);font-size:.92rem}
+
+/* Buttons & Inputs */
+button,.btn{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:10px 20px;font-size:.98rem;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:all .15s}
+button:hover,.btn:hover{filter:brightness(1.1)}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button.ghost:hover{background:var(--card-alt)}
+button:disabled{opacity:.5;cursor:default}
+textarea{width:100%;min-height:160px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:14px;font:inherit;font-size:1rem;resize:vertical}
+textarea:focus{outline:none;border-color:var(--accent)}
+
+/* Tabs & Filter Pills */
+.category-tabs{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0 14px}
+.category-tabs button{background:var(--card-alt);color:var(--mute);border:1px solid var(--line);padding:10px 18px;border-radius:12px;font-size:.95rem}
+.category-tabs button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+
+.sub-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 20px}
+.sub-tabs button{background:transparent;color:var(--mute);border:1px solid var(--line);padding:7px 15px;border-radius:99px;font-size:.88rem;font-weight:500}
+.sub-tabs button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.sub-tabs button:hover:not(.on){background:var(--card-alt);color:var(--ink)}
+
+/* Graph Viewer */
+.fig-container{display:grid;grid-template-columns:1.55fr 1fr;gap:26px;align-items:start}
+@media (max-width:920px){.fig-container{grid-template-columns:1fr}}
+.fig-image-wrapper{position:relative;background:#fff;border-radius:12px;border:1px solid var(--line);overflow:hidden;box-shadow:0 6px 20px rgba(0,0,0,0.15);cursor:zoom-in}
+.fig-image-wrapper img{width:100%;height:auto;display:block;transition:transform .2s}
+.fig-image-wrapper:hover img{transform:scale(1.01)}
+.fig-image-wrapper .zoom-hint{position:absolute;bottom:10px;right:10px;background:rgba(0,0,0,0.7);color:#fff;font-size:.78rem;padding:4px 9px;border-radius:6px;backdrop-filter:blur(4px);pointer-events:none}
+.fig-details{padding:6px 0}
+.fig-details h3{margin-top:0;font-size:1.35rem;color:var(--ink)}
+.fig-badge{display:inline-block;padding:3px 10px;border-radius:6px;font-size:.8rem;font-weight:700;margin-bottom:10px;text-transform:uppercase}
+.fig-badge.period{background:#7c9cff22;color:var(--accent);border:1px solid #7c9cff55}
+.fig-badge.emotion{background:#ff7ca822;color:var(--accent2);border:1px solid #ff7ca855}
+.fig-details p{color:var(--mute);font-size:.97rem;margin:.5em 0 1em}
+
+.quadrant-legend{background:var(--card-alt);border:1px solid var(--line);border-radius:10px;padding:14px;margin-top:14px;font-size:.88rem}
+.quadrant-legend strong{display:block;margin-bottom:6px;color:var(--ink)}
+.quadrant-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.q-box{padding:6px 8px;border-radius:6px;background:var(--card);border-left:3px solid var(--line);font-size:.82rem}
+.q-box.conflict{border-left-color:#d62728}
+.q-box.mobilization{border-left-color:#2ca02c}
+.q-box.gloom{border-left-color:#9467bd}
+.q-box.calm{border-left-color:#17becf}
+
+.nav-buttons{display:flex;gap:10px;margin-top:16px}
+.nav-buttons button{flex:1;justify-content:center;padding:9px 14px;font-size:.9rem}
+
+/* Lightbox Modal */
+.modal-overlay{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.85);z-index:100;display:none;align-items:center;justify-content:center;padding:24px;backdrop-filter:blur(8px)}
+.modal-overlay.open{display:flex}
+.modal-content{position:relative;max-width:94vw;max-height:94vh;background:#fff;border-radius:12px;padding:8px;box-shadow:0 12px 40px rgba(0,0,0,0.4)}
+.modal-content img{max-width:92vw;max-height:86vh;object-fit:contain;display:block;border-radius:8px}
+.modal-close{position:absolute;top:-16px;right:-16px;background:#e0356f;color:#fff;border:0;width:36px;height:36px;border-radius:50%;font-size:1.2rem;font-weight:bold;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 10px rgba(0,0,0,0.4)}
+
+/* Speech Analysis Output */
+.scores{display:flex;gap:36px;flex-wrap:wrap;margin:16px 0}
+.scores div b{font-size:2.4rem;display:block;color:var(--accent2);line-height:1.1}
+.scores div span{color:var(--mute);font-size:.9rem}
+.banner{background:#ffb74d1a;border:1px solid #ffb74d66;color:var(--ink);border-radius:10px;padding:12px 16px;font-size:.92rem;margin-top:14px}
+footer{border-top:1px solid var(--line);color:var(--mute);text-align:center;padding:32px 20px;font-size:.92rem;margin-top:60px}
+.muted{color:var(--mute)}
+</style>
+</head>
+<body>
+
+<header class="nav"><div class="nav-in">
+  <strong><span>🏛️</span> Parliamentary Emotion Tracker</strong>
+  <a href="#question">Research question</a>
+  <a href="#results">Results & Visualizations</a>
+  <a href="#try">Test a speech</a>
+  <a href="#paper">Paper</a>
+  <a href="#whitebook">White Book</a>
+  <a href="#team">Team</a>
+</div></header>
+
+<main>
+
+<div class="hero">
+  <span class="tag">Hackathon 2026 · Speech Emotionality</span>
+  <h1>Is democratic debate getting more emotional?</h1>
+  <p class="lead">We built an end-to-end AI pipeline that measures <b>valence</b> (positive vs negative) and <b>arousal</b> (calm vs intense) across over 1.2 million speeches, tracking the emotional climate of Western parliaments over nearly 4 decades.</p>
+  <div class="grid" style="margin-top:24px">
+    <div class="kpi"><b id="k1">1,242,708</b><span>speeches analysed</span></div>
+    <div class="kpi"><b id="k2">1988–2026</b><span>years covered</span></div>
+    <div class="kpi"><b id="k3">0.62</b><span>valence score on the leaderboard</span></div>
+    <div class="kpi"><b id="k4">0.73</b><span>arousal score on the leaderboard</span></div>
+  </div>
+</div>
+
+<section id="question">
+  <h2>Our Research Question</h2>
+  <div class="question">Is the rise of emotional tension in Western parliaments a mere reflection of one-off crises, or the symptom of a structural polarisation of democratic life?</div>
+  <p class="muted">By combining lexical analysis, transformer-level prosodic indicators and parliamentary thematic dictionaries, we distinguish temporary emotional spikes (pandemics, economic crashes, geopolitical conflicts) from long-term institutional drift.</p>
+</section>
+
+<!-- ================================================================= -->
+<!-- RESULTS & VISUALIZATIONS SECTION                                   -->
+<!-- ================================================================= -->
+<section id="results">
+  <h2>Empirical Results & Visualizations</h2>
+  <p class="muted">Explore the emotional trajectory of parliamentary debates by thematic cluster and parliamentary chamber.</p>
+
+  <!-- Category Selector -->
+  <div class="category-tabs" id="catTabs">
+    <button data-cat="thematic" class="on">🕒 5-Year Thematic Emotion Maps (9 Periods)</button>
+    <button data-cat="vad">🏛️ Valence & Arousal by Parliament</button>
+    <button data-cat="emotions">🎭 Discrete Emotions by Parliament (6 Plots)</button>
+  </div>
+
+  <div class="card" id="visCard">
+    <!-- Sub-navigation buttons (populated dynamically) -->
+    <div class="sub-tabs" id="subTabs"></div>
+
+    <div class="fig-container">
+      <!-- Main Visual Display -->
+      <div>
+        <div class="fig-image-wrapper" id="imgWrapper" onclick="openLightbox()">
+          <img id="mainImg" src="" alt="Parliamentary analysis plot">
+          <div class="zoom-hint">🔍 Click to zoom</div>
+        </div>
+        <div class="nav-buttons">
+          <button class="ghost" id="prevBtn" onclick="stepVisual(-1)">← Previous</button>
+          <button class="ghost" id="nextBtn" onclick="stepVisual(1)">Next →</button>
+        </div>
+      </div>
+
+      <!-- Descriptive Information -->
+      <div class="fig-details">
+        <span class="fig-badge" id="figBadge">THEMATIC MAP</span>
+        <h3 id="figTitle">Loading figure…</h3>
+        <p id="figDesc"></p>
+
+        <div id="quadrantBox" class="quadrant-legend" style="display:none">
+          <strong>Emotional Circumplex Reference Guide</strong>
+          <div class="quadrant-grid">
+            <div class="q-box conflict"><b>Top-Left:</b> Tension / Outrage / Conflict (High Arousal, Low Valence)</div>
+            <div class="q-box mobilization"><b>Top-Right:</b> Mobilization / Hope (High Arousal, High Valence)</div>
+            <div class="q-box gloom"><b>Bottom-Left:</b> Concern / Gloom (Low Arousal, Low Valence)</div>
+            <div class="q-box calm"><b>Bottom-Right:</b> Consensus / Calm (Low Arousal, High Valence)</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================= -->
+<!-- SPEECH ANALYSIS (TRY IT) SECTION                                   -->
+<!-- ================================================================= -->
+<section id="try">
+  <h2>Test a Speech</h2>
+  <p class="muted">Paste any parliamentary speech below (in English, French or Italian) to predict its valence and arousal scores with our trained model.</p>
+  <div class="card">
+    <textarea id="speech" placeholder="Paste a parliamentary speech here (English, French, Italian)…"></textarea>
+    <div style="margin-top:14px;display:flex;gap:12px;flex-wrap:wrap">
+      <button id="go">Analyse Speech</button>
+      <button class="ghost" id="sample">Load an example</button>
+    </div>
+    <div id="mode" class="banner" style="display:none"></div>
+    <div id="out" style="margin-top:18px"></div>
+  </div>
+</section>
+
+<!-- ================================================================= -->
+<!-- SCIENTIFIC PAPER SECTION                                          -->
+<!-- ================================================================= -->
+<section id="paper">
+  <h2>Scientific Paper</h2>
+  <p class="muted">Methodology, pipeline architecture and validation results.</p>
+  <div class="card">
+    <p>
+      <a class="btn" href="paper.pdf" target="_blank" rel="noopener">Read the Paper (PDF)</a>
+      <a class="btn ghost" style="text-decoration:none" href="paper.pdf" download>Download</a>
+    </p>
+    <h3>Method at a glance</h3>
+    <ol>
+      <li><b>Context-Aware Lexicon Scoring.</b> Speeches are processed with the NRC-VAD lexicon, modulated by syntactical negation windows, intensifiers, and procedural filtering.</li>
+      <li><b>Dual Student Models.</b> A streaming Ridge regressor on dense features and a high-dimensional sparse hashed text model (1M+ ngram features) trained with Adam.</li>
+      <li><b>Adaptive Ensembling & Calibration.</b> Predictions are dynamically weighted by lexical confidence and calibrated to Concordance Correlation Coefficient (CCC).</li>
+      <li><b>Thematic Mapping.</b> 10 parliamentary topic dictionaries (FR, EN, IT) project debates into continuous 5-year emotional trajectories.</li>
+    </ol>
+    <object data="paper.pdf" type="application/pdf" width="100%" height="480"><p class="muted">PDF preview not available. Use the button above to read the paper.</p></object>
+  </div>
+</section>
+
+<section id="whitebook">
+  <h2>White Book</h2>
+  <p class="muted">Societal insights and democratic recommendations.</p>
+  <div class="card">
+    <a class="btn" href="whitebook.pdf" target="_blank" rel="noopener">Read the White Book (PDF)</a>
+    <ul style="margin-top:16px;line-height:1.8">
+      <li><b>Structural drift vs punctual crises:</b> While international crises generate transient emotional spikes, long-term legislative polarization exhibits steady upward drift.</li>
+      <li><b>Thematic vulnerability:</b> Institutional reforms and international security systematically concentrate the highest conflictual arousal across all parliaments.</li>
+      <li><b>Institutional resilience:</b> Comparative analysis reveals notable differences in procedural containment between French, British and American chambers.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="team">
+  <h2>Team</h2>
+  <div class="card">Team n°41 : Aude Labat, Youssef Sellami, Hugo Szlaski, Amine Chaghal, Maël Moreau</div>
+</section>
+
+</main>
+
+<footer>Parliamentary Emotion Tracker · Hackathon 2026 · Source code on <a href="https://github.com/">GitHub</a></footer>
+
+<!-- Lightbox Modal -->
+<div class="modal-overlay" id="modalOverlay" onclick="closeLightbox(event)">
+  <div class="modal-content">
+    <button class="modal-close" onclick="closeLightbox(event)">✕</button>
+    <img id="modalImg" src="" alt="Full size preview">
+  </div>
+</div>
+
+<script>
+/* ===================== CONFIG & DATA DEFINITIONS ===================== */
+const CONFIG = {
+  // Use local server API if accessible, else relative
+  API_URL: window.location.protocol.startsWith("http") ? "" : "http://localhost:8000",
+  KPIS: {
+    speeches: "1,242,708",
+    years: "1988–2026",
+    valence: "0.62",
+    arousal: "0.73"
+  }
+};
+
+// Set KPI values
+document.getElementById("k1").textContent = CONFIG.KPIS.speeches;
+document.getElementById("k2").textContent = CONFIG.KPIS.years;
+document.getElementById("k3").textContent = CONFIG.KPIS.valence;
+document.getElementById("k4").textContent = CONFIG.KPIS.arousal;
+
+/* Data catalog of all available visualizations */
+const VISUAL_CATALOG = {
+  thematic: {
+    badge: "THEMATIC MAP (5-YEAR INTERVAL)",
+    hasQuadrant: true,
+    items: [
+      {
+        id: "1985_1989",
+        label: "1985–1989",
+        src: "plots/theme_vad_1985_1989.png",
+        title: "Thematic Emotional Positioning (1985–1989)",
+        desc: "Late Cold War and pre-Maastricht debates. International & Defence debates occupy the highest arousal sector, while Economic and Democratic institutional discussions anchor baseline legislative activity."
+      },
+      {
+        id: "1990_1994",
+        label: "1990–1994",
+        src: "plots/theme_vad_1990_1994.png",
+        title: "Thematic Emotional Positioning (1990–1994)",
+        desc: "Post-Cold War transitions and European single market treaties. European sovereignty debates show strong positive valence while defence questions remain tense."
+      },
+      {
+        id: "1995_1999",
+        label: "1995–1999",
+        src: "plots/theme_vad_1995_1999.png",
+        title: "Thematic Emotional Positioning (1995–1999)",
+        desc: "Preparation for the Eurozone and public welfare discussions. Social reforms and public finance exhibit intense parliamentary focus with balanced emotional tone."
+      },
+      {
+        id: "2000_2004",
+        label: "2000–2004",
+        src: "plots/theme_vad_2000_2004.png",
+        title: "Thematic Emotional Positioning (2000–2004)",
+        desc: "Post-9/11 geopolitical era. International security and defence shift noticeably into the high-arousal quadrant across British and US assemblies."
+      },
+      {
+        id: "2005_2009",
+        label: "2005–2009",
+        src: "plots/theme_vad_2005_2009.png",
+        title: "Thematic Emotional Positioning (2005–2009)",
+        desc: "The 2008 global financial crisis. Public finance, banking regulation, and employment show sharp increases in debate intensity and negative valence shifts."
+      },
+      {
+        id: "2010_2014",
+        label: "2010–2014",
+        src: "plots/theme_vad_2010_2014.png",
+        title: "Thematic Emotional Positioning (2010–2014)",
+        desc: "Sovereign debt crises and early migration debates. Immigration & asylum policies register lower valence and heightened contention across European parliaments."
+      },
+      {
+        id: "2015_2019",
+        label: "2015–2019",
+        src: "plots/theme_vad_2015_2019.png",
+        title: "Thematic Emotional Positioning (2015–2019)",
+        desc: "Brexit negotiations, institutional tensions, and international security challenges. Rising polarization visible in European sovereignty and institutional topics."
+      },
+      {
+        id: "2020_2024",
+        label: "2020–2024",
+        src: "plots/theme_vad_2020_2024.png",
+        title: "Thematic Emotional Positioning (2020–2024)",
+        desc: "COVID-19 health emergency, energy crisis and return of high-intensity conflict in Europe. Health and climate topics exhibit unprecedented debate volumes and elevated arousal."
+      },
+      {
+        id: "2025_2029",
+        label: "2025–2026",
+        src: "plots/theme_vad_2025_2029.png",
+        title: "Thematic Emotional Positioning (2025–2026)",
+        desc: "Contemporary parliamentary sessions. Emerging technological challenges (AI & digital sovereignty) and climate transition debates dominate modern legislative proceedings."
+      },
+      {
+        id: "all_periods",
+        label: "📊 Full Overview Grid",
+        src: "plots/themes_vad_toutes_periodes_5ans.png",
+        title: "Historical Overview: All 5-Year Periods Compared",
+        desc: "Pan-decadal matrix presenting the trajectory of all 10 thematic clusters on a unified global scale. Notice how thematic clusters shift between calm consensus and conflictual polarization over time."
+      }
+    ]
+  },
+  vad: {
+    badge: "CHAMBER COMPARISON",
+    hasQuadrant: false,
+    items: [
+      {
+        id: "valence",
+        label: "📈 Valence by Parliament",
+        src: "plots/valence_by_source.png",
+        title: "Valence Trajectory Across Parliamentary Chambers",
+        desc: "Longitudinal comparison of speech positivity vs negativity between Assemblée Nationale, Sénat, UK House of Commons, and US Congress. Highlights divergence during key electoral and crisis periods."
+      },
+      {
+        id: "arousal",
+        label: "⚡ Arousal by Parliament",
+        src: "plots/arousal_by_source.png",
+        title: "Arousal (Emotional Intensity) Across Parliamentary Chambers",
+        desc: "Evolution of vocal intensity, adversarial rhetoric and speech energy. The UK House of Commons systematically exhibits higher baseline arousal due to Prime Minister's Questions and adversarial seating."
+      }
+    ]
+  },
+  emotions: {
+    badge: "DISCRETE EMOTION PROFILES",
+    hasQuadrant: false,
+    items: [
+      {
+        id: "anger",
+        label: "😡 Anger",
+        src: "plots/anger_by_source.png",
+        title: "Anger Dynamics Across Chambers",
+        desc: "Frequency and intensity of indignation, procedural protests and confrontational exchanges over time."
+      },
+      {
+        id: "fear",
+        label: "😨 Fear",
+        src: "plots/fear_by_source.png",
+        title: "Fear & Threat Perception Across Chambers",
+        desc: "Occurrence of threat framing, national security warnings and public crisis discourses."
+      },
+      {
+        id: "sadness",
+        label: "😢 Sadness",
+        src: "plots/sadness_by_source.png",
+        title: "Sadness & Solemnity Across Chambers",
+        desc: "Solemn tributes, memorial speeches and expressions of collective grief during national tragedies."
+      },
+      {
+        id: "joy",
+        label: "😊 Joy & Enthusiasm",
+        src: "plots/joy_by_source.png",
+        title: "Joy & Celebratory Sentiment Across Chambers",
+        desc: "Passage of major consensus legislation, constitutional milestones, and congratulatory remarks."
+      },
+      {
+        id: "serenity",
+        label: "🕊️ Serenity",
+        src: "plots/serenity_by_source.png",
+        title: "Serenity & Procedural Consensus Across Chambers",
+        desc: "Routine administrative readings, unanimous consent motions, and non-partisan committee reports."
+      },
+      {
+        id: "boredom",
+        label: "🥱 Boredom & Technicality",
+        src: "plots/boredom_by_source.png",
+        title: "Technical Density & Monotony Across Chambers",
+        desc: "Highly technical budgetary line reviews, administrative regulatory filings, and low-affect parliamentary routines."
+      }
+    ]
+  }
+};
+
+/* State management for visual explorer */
+let currentCategory = "thematic";
+let currentIndex = 0;
+
+function renderCategory(catKey, itemIndex = 0){
+  currentCategory = catKey;
+  currentIndex = itemIndex;
+
+  // Update category buttons
+  const catBtns = document.getElementById("catTabs").children;
+  for (let b of catBtns){
+    b.classList.toggle("on", b.dataset.cat === catKey);
+  }
+
+  const catData = VISUAL_CATALOG[catKey];
+  const subContainer = document.getElementById("subTabs");
+  subContainer.innerHTML = "";
+
+  catData.items.forEach((item, idx) => {
+    const btn = document.createElement("button");
+    btn.textContent = item.label;
+    btn.classList.toggle("on", idx === currentIndex);
+    btn.onclick = () => selectVisual(idx);
+    subContainer.appendChild(btn);
+  });
+
+  updateVisualDisplay();
+}
+
+function selectVisual(index){
+  const items = VISUAL_CATALOG[currentCategory].items;
+  if (index < 0) index = 0;
+  if (index >= items.length) index = items.length - 1;
+  currentIndex = index;
+
+  const subBtns = document.getElementById("subTabs").children;
+  for (let i = 0; i < subBtns.length; i++){
+    subBtns[i].classList.toggle("on", i === currentIndex);
+  }
+
+  updateVisualDisplay();
+}
+
+function stepVisual(delta){
+  const items = VISUAL_CATALOG[currentCategory].items;
+  let next = currentIndex + delta;
+  if (next < 0) next = items.length - 1;
+  if (next >= items.length) next = 0;
+  selectVisual(next);
+}
+
+function updateVisualDisplay(){
+  const catData = VISUAL_CATALOG[currentCategory];
+  const item = catData.items[currentIndex];
+
+  document.getElementById("mainImg").src = item.src;
+  document.getElementById("figBadge").textContent = catData.badge;
+  document.getElementById("figTitle").textContent = item.title;
+  document.getElementById("figDesc").textContent = item.desc;
+
+  // Toggle emotional quadrant explanation box
+  const qBox = document.getElementById("quadrantBox");
+  qBox.style.display = catData.hasQuadrant ? "block" : "none";
+}
+
+// Category tabs listener
+document.getElementById("catTabs").addEventListener("click", e => {
+  if (e.target.tagName !== "BUTTON") return;
+  renderCategory(e.target.dataset.cat, 0);
+});
+
+// Lightbox modal functions
+function openLightbox(){
+  const src = document.getElementById("mainImg").src;
+  document.getElementById("modalImg").src = src;
+  document.getElementById("modalOverlay").classList.add("open");
+}
+
+function closeLightbox(e){
+  if (e.target.id === "modalOverlay" || e.target.classList.contains("modal-close")){
+    document.getElementById("modalOverlay").classList.remove("open");
+  }
+}
+
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") document.getElementById("modalOverlay").classList.remove("open");
+  if (e.key === "ArrowLeft") stepVisual(-1);
+  if (e.key === "ArrowRight") stepVisual(1);
+});
+
+// Initialize results explorer
+renderCategory("thematic", 4); // Start with 2005-2009 period for immediate punchy demo
+
+/* ===================== SPEECH ANALYSIS ===================== */
+const textarea = document.getElementById("speech");
+const out = document.getElementById("out");
+const modeBox = document.getElementById("mode");
+
+const EXAMPLE_SPEECH = "Mr Speaker, this government has completely betrayed the trust of our fellow citizens. Our public services are crumbling, hospitals are overwhelmed, and families are suffering under this reckless inaction! It is an absolute disgrace, and we demand accountability right now!";
+
+document.getElementById("sample").onclick = () => textarea.value = EXAMPLE_SPEECH;
+
+// Tiny offline lexicon fallback if server is unreachable
+const LEX = {
+  betrayed:[-.8,.8],disgrace:[-.8,.7],failing:[-.6,.5],afraid:[-.7,.7],silent:[-.1,.1],
+  progress:[.6,.4],hope:[.7,.5],peace:[.8,-.2],freedom:[.8,.5],crisis:[-.6,.7],angry:[-.7,.9],
+  war:[-.8,.8],great:[.7,.5],together:[.6,.3],fear:[-.7,.7],success:[.8,.5],welcome:[.7,.3],
+  support:[.5,.3],reject:[-.5,.5],shame:[-.7,.6],threat:[-.7,.8],justice:[.6,.4],trust:[.6,.2],
+  scandale:[-.8,.8],injustice:[-.7,.7],magnifique:[.8,.6],historique:[.6,.5],honte:[-.8,.7]
+};
+
+function demoScore(text){
+  const words = text.toLowerCase().match(/[a-zà-ÿ']+/g) || [];
+  let v=0.5, a=0.45, count=0;
+  words.forEach(w => {
+    if (LEX[w]){
+      v += LEX[w][0] * 0.15;
+      a += LEX[w][1] * 0.15;
+      count++;
+    }
+  });
+  const excl = (text.match(/!/g) || []).length;
+  a += 0.03 * excl;
+  return {
+    valence: Math.max(0.05, Math.min(0.95, v)),
+    arousal: Math.max(0.05, Math.min(0.95, a))
+  };
+}
+
+async function runPredict(text){
+  if (CONFIG.API_URL){
+    try {
+      const resp = await fetch(CONFIG.API_URL + "/predict", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text })
+      });
+      if (resp.ok) {
+        modeBox.style.display = "none";
+        return await resp.json();
+      }
+    } catch(err) {
+      console.warn("API unreachable, falling back to local estimator:", err);
+    }
+  }
+  modeBox.style.display = "block";
+  modeBox.textContent = "Offline estimation: API not reached on localhost:8000. Run 'python3 server.py' to activate the full trained model.";
+  return demoScore(text);
+}
+
+let vaScatterChart = null;
+
+document.getElementById("go").onclick = async () => {
+  const text = textarea.value.trim();
+  if (!text){
+    out.innerHTML = "<p class='muted'>Please paste a speech above first.</p>";
+    return;
+  }
+
+  const btn = document.getElementById("go");
+  btn.disabled = true;
+  btn.textContent = "Analysing…";
+
+  try {
+    const res = await runPredict(text);
+    const v = Number(res.valence).toFixed(2);
+    const a = Number(res.arousal).toFixed(2);
+
+    let vLabel = res.valence > 0.58 ? "Positive" : (res.valence < 0.48 ? "Negative" : "Neutral");
+    let aLabel = res.arousal > 0.52 ? "High intensity / Confrontational" : (res.arousal < 0.42 ? "Calm / Routine" : "Moderate intensity");
+
+    out.innerHTML = `
+      <div class="scores">
+        <div><b>${v}</b><span>Valence (${vLabel})</span></div>
+        <div><b>${a}</b><span>Arousal (${aLabel})</span></div>
+      </div>
+      <canvas id="vaChart" height="110"></canvas>
+    `;
+
+    if (vaScatterChart) vaScatterChart.destroy();
+    vaScatterChart = new Chart(document.getElementById("vaChart"), {
+      type: "scatter",
+      data: {
+        datasets: [
+          {
+            label: "Your Speech",
+            data: [{ x: Number(res.valence), y: Number(res.arousal) }],
+            backgroundColor: "#ff7ca8",
+            borderColor: "#fff",
+            borderWidth: 2,
+            pointRadius: 10
+          },
+          {
+            label: "Neutral Baseline",
+            data: [{ x: 0.54, y: 0.47 }],
+            backgroundColor: "#7c9cff",
+            pointRadius: 6
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        scales: {
+          x: { min: 0.0, max: 1.0, title: { display: true, text: "Valence (0 = Negative → 0.5 = Neutral → 1 = Positive)" } },
+          y: { min: 0.0, max: 1.0, title: { display: true, text: "Arousal (0 = Calm → 1 = Intense / Outraged)" } }
+        }
+      }
+    });
+  } catch(e) {
+    out.innerHTML = `<p class="banner">Error during analysis: ${e.message}</p>`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Analyse Speech";
+  }
+};
+</script>
+</body>
+</html>
